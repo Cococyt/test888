@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>醫院單位點班與庫存管理系統</title>
+    <style>
+        :root {
+            --primary: #0284c7;
+            --primary-dark: #0369a1;
+            --bg: #f1f5f9;
+            --card: #ffffff;
+            --text: #0f172a;
+            --text-muted: #64748b;
+            --border: #cbd5e1;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --success: #10b981;
+        }
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif; }
+        body { background-color: var(--bg); color: var(--text); margin: 0; padding: 0; padding-bottom: 70px; }
+        
+        /* 頂部導覽 */
+        header { background: var(--primary); color: white; padding: 14px 16px; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 4px rgba(0,0,0,0.1); display: flex; justify-content: space-between; align-items: center; }
+        header h1 { margin: 0; font-size: 1.2rem; display: flex; align-items: center; gap: 8px; }
+        
+        /* 警示橫幅 */
+        .alert-banner { background: #fef2f2; border-bottom: 1px solid #fecaca; color: #991b1b; padding: 10px 16px; font-size: 0.9rem; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+        .alert-badge { background: #dc2626; color: white; padding: 2px 8px; border-radius: 12px; font-weight: bold; font-size: 0.8rem; }
+
+        /* 分頁標籤 */
+        .tabs { display: flex; background: white; border-bottom: 1px solid var(--border); overflow-x: auto; position: sticky; top: 52px; z-index: 99; }
+        .tab-btn { flex: 1; padding: 12px 8px; border: none; background: none; font-size: 0.95rem; font-weight: 600; color: var(--text-muted); cursor: pointer; border-bottom: 3px solid transparent; white-space: nowrap; }
+        .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); background: #f0f9ff; }
+
+        /* 容器與卡片 */
+        .container { max-width: 900px; margin: 16px auto; padding: 0 12px; }
+        .section { display: none; }
+        .section.active { display: block; }
+        .card { background: var(--card); border-radius: 10px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); border: 1px solid var(--border); }
+        .card-title { margin-top: 0; margin-bottom: 12px; font-size: 1.1rem; color: var(--primary-dark); border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+
+        /* 表單元件 */
+        .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 12px; }
+        .form-group { display: flex; flex-direction: column; gap: 4px; }
+        label { font-size: 0.85rem; font-weight: 600; color: var(--text-muted); }
+        input, select { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.95rem; width: 100%; }
+        input:focus, select:focus { outline: none; border-color: var(--primary); }
+
+        /* 按鈕 */
+        .btn { padding: 8px 14px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.9rem; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-success { background: var(--success); color: white; }
+        .btn-warning { background: var(--warning); color: white; }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-sm { padding: 4px 8px; font-size: 0.8rem; }
+
+        /* 表格 */
+        .table-responsive { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.9rem; text-align: left; }
+        th, td { padding: 10px 8px; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
+        th { background: #f8fafc; font-weight: 600; color: var(--text-muted); }
+        
+        /* 狀態標籤 */
+        .badge { padding: 3px 8px; border-radius: 12px; font-size: 0.8rem; font-weight: bold; }
+        .bg-ok { background: #dcfce7; color: #166534; }
+        .bg-low { background: #fee2e2; color: #991b1b; }
+        .bg-warn { background: #fef3c7; color: #92400e; }
+        .diff-pos { color: #0284c7; font-weight: bold; }
+        .diff-neg { color: #dc2626; font-weight: bold; }
+        .diff-zero { color: #16a34a; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>🏥 醫院點班與庫存管理系統</h1>
+    <button class="btn btn-sm" style="background: rgba(255,255,255,0.2); color: white;" onclick="resetDemoData()">重置範例資料</button>
+</header>
+
+<!-- 異常警示區 -->
+<div id="alertBanner" class="alert-banner" style="display: none;"></div>
+
+<!-- 導覽分頁 -->
+<div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('shift')">📋 班別點班</button>
+    <button class="tab-btn" onclick="switchTab('inventory')">📦 庫存清單</button>
+    <button class="tab-btn" onclick="switchTab('transaction')">🔄 庫存異動</button>
+    <button class="tab-btn" onclick="switchTab('expiry')">⏳ 效期管理</button>
+</div>
+
+<div class="container">
+
+    <!-- ==================== 1. 點班功能 ==================== -->
+    <div id="tab-shift" class="section active">
+        <div class="card">
+            <h2 class="card-title">
+                <span>交接點班作業</span>
+                <button class="btn btn-success btn-sm" onclick="exportShiftCSV()">匯出點班表 (CSV)</button>
+            </h2>
+            <div class="grid-form">
+                <div class="form-group">
+                    <label>點班日期</label>
+                    <input type="date" id="shiftDate">
+                </div>
+                <div class="form-group">
+                    <label>班別</label>
+                    <select id="shiftType">
+                        <option value="白班 (08-16)">☀️ 白班 (08-16)</option>
+                        <option value="小夜班 (16-24)">🌆 小夜班 (16-24)</option>
+                        <option value="大夜班 (00-08)">🌙 大夜班 (00-08)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>點班人員 (姓名/員編)</label>
+                    <input type="text" id="shiftStaff" placeholder="例如：林護理師">
+                </div>
+            </div>
+            
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>位置</th>
+                            <th>物品名稱 (規格)</th>
+                            <th>系統庫存</th>
+                            <th style="width: 110px;">實際清點</th>
+                            <th>盤點差異</th>
+                        </tr>
+                    </thead>
+                    <tbody id="shiftTableBody"></tbody>
+                </table>
+            </div>
+            <div style="margin-top: 16px; display: flex; gap: 10px; justify-content: flex-end;">
+                <button class="btn btn-primary" onclick="submitShiftCheck(false)">💾 僅儲存點班紀錄</button>
+                <button class="btn btn-warning" onclick="submitShiftCheck(true)">🔄 儲存並依實盤更新庫存</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2 class="card-title">歷史點班紀錄</h2>
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>日期</th>
+                            <th>班別</th>
+                            <th>點班人員</th>
+                            <th>異常項目數</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="shiftHistoryBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 2. 庫存清單 ==================== -->
+    <div id="tab-inventory" class="section">
+        <div class="card">
+            <h2 class="card-title" id="invFormTitle">新增庫存物品</h2>
+            <input type="hidden" id="editItemId">
+            <div class="grid-form">
+                <div class="form-group">
+                    <label>物品名稱 *</label>
+                    <input type="text" id="itemName" placeholder="例：無菌紗布">
+                </div>
+                <div class="form-group">
+                    <label>分類</label>
+                    <select id="itemCategory">
+                        <option value="衛材耗材">衛材耗材</option>
+                        <option value="急救車藥物">急救車藥物</option>
+                        <option value="管制藥品">管制藥品</option>
+                        <option value="醫療器械">醫療器械</option>
+                        <option value="防護裝備">防護裝備</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>規格</label>
+                    <input type="text" id="itemSpec" placeholder="例：4x4吋 / 10ml">
+                </div>
+                <div class="form-group">
+                    <label>單位 *</label>
+                    <input type="text" id="itemUnit" placeholder="例：包、支、盒">
+                </div>
+                <div class="form-group">
+                    <label>目前數量 *</label>
+                    <input type="number" id="itemQty" min="0" value="0">
+                </div>
+                <div class="form-group">
+                    <label>標準庫存量 (安全量) *</label>
+                    <input type="number" id="itemStdQty" min="0" value="10">
+                </div>
+                <div class="form-group">
+                    <label>儲存位置</label>
+                    <input type="text" id="itemLocation" placeholder="例：急救車第一層">
+                </div>
+            </div>
+            <div style="display: flex; gap: 8px;">
+                <button class="btn btn-primary" onclick="saveInventoryItem()">儲存物品</button>
+                <button class="btn" id="cancelEditBtn" style="display:none; background:#e2e8f0;" onclick="resetInvForm()">取消編輯</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2 class="card-title">
